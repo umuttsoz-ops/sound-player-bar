@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch: {}
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -24,8 +27,23 @@ jobs:
         run: |
           pyinstaller --noconfirm --onefile --windowed --name SoundPlayerBar main.py
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: SoundPlayerBar
-          path: dist/SoundPlayerBar.exe
+      - name: Publish exe to build-output branch
+        shell: bash
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          rm -rf /tmp/out
+          mkdir -p /tmp/out
+          cp dist/SoundPlayerBar.exe /tmp/out/SoundPlayerBar.exe
+          git fetch origin build-output || true
+          if git show-ref --verify --quiet refs/remotes/origin/build-output; then
+            git checkout -B build-output origin/build-output
+          else
+            git checkout --orphan build-output
+            git rm -rf . || true
+          fi
+          cp /tmp/out/SoundPlayerBar.exe SoundPlayerBar.exe
+          git add -f SoundPlayerBar.exe
+          git commit -m "Build $GITHUB_SHA" || echo "nothing to commit"
+          git push -f origin build-output
